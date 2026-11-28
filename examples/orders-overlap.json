@@ -1,0 +1,20 @@
+{
+  "orders": [
+    {
+      "order_no": "MO-2001",
+      "locomotive": "DF4-1001",
+      "wheel_pos": "L1",
+      "wheelset_id": "WS-777",
+      "loaded_at": "2026-01-01T08:00:00Z",
+      "unloaded_at": "2026-01-05T08:00:00Z"
+    },
+    {
+      "order_no": "MO-2002",
+      "locomotive": "DF4-1001",
+      "wheel_pos": "L1",
+      "wheelset_id": "WS-777",
+      "loaded_at": "2026-01-03T08:00:00Z",
+      "unloaded_at": "2026-01-08T08:00:00Z"
+    }
+  ]
+}

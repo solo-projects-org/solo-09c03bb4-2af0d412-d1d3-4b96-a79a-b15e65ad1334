@@ -1,0 +1,2 @@
+# 本地直跑（非 Docker）时的 SQLite 库默认目录，可由 WHEELSET_DB_PATH 覆盖。
+# Docker Compose 部署使用命名卷 wheelset-data 挂载到容器内 /data，不写此目录。
