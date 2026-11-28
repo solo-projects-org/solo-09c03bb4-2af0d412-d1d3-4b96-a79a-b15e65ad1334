@@ -13,8 +13,23 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 DEFAULT_DB_PATH = "/data/wheelset.db"
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _us_of(text: str | None) -> int | None:
+    """规范 UTC 字符串 → 自 Unix 纪元的整数微秒（SQL 函数 us_of）。
+
+    规范字符串在秒/微秒两种精度混存时字典序不等价于时间序，
+    需要按时刻区间筛选时用本函数换算后比较。
+    """
+    if text is None:
+        return None
+    dt = datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
+    delta = dt - _EPOCH
+    return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -54,6 +69,7 @@ def connect(db_path: str | None = None) -> sqlite3.Connection:
     # 事务边界由本模块显式管理，故关闭同线程检查。
     conn = sqlite3.connect(path, timeout=30, isolation_level=None, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.create_function("us_of", 1, _us_of, deterministic=True)
     conn.execute(f"PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")

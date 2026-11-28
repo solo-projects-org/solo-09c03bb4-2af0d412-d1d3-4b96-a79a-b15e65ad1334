@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -131,3 +132,101 @@ class Health(StrictModel):
     ledger_version: int
     reading_count: int
     order_count: int
+
+
+# ---------- 告警反查：按里程表值圈定可能的告警时段，再查本车装过的轮对 ----------
+
+class AlarmTraceIn(StrictModel):
+    """告警反查入参。
+
+    ``from_read_at`` / ``to_read_at`` 是限定检索范围的两笔已有读数时刻（UTC），
+    服务只在这两笔读数之间（含两端）取相邻读数对做推算，不做逐秒试算。
+    """
+
+    locomotive: str = Field(min_length=1, max_length=64)
+    alarm_km: float = Field(ge=0, description="告警时的机车累计公里表值")
+    max_speed_kmh: float = Field(gt=0, description="最高车速（公里/小时）")
+    from_read_at: datetime
+    to_read_at: datetime
+
+    @field_validator("locomotive")
+    @classmethod
+    def _strip_loco(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("locomotive 不能为空")
+        return v
+
+    @field_validator("from_read_at", "to_read_at")
+    @classmethod
+    def _tz_required(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("时刻字段必须带时区偏移（UTC 请用 Z 或 +00:00）")
+        return v
+
+    @model_validator(mode="after")
+    def _check_range(self) -> "AlarmTraceIn":
+        if parse_utc(self.to_read_at, "to_read_at") <= parse_utc(
+            self.from_read_at, "from_read_at"
+        ):
+            raise ValueError("to_read_at 必须晚于 from_read_at")
+        return self
+
+
+class AlarmInterval(StrictModel):
+    """一个候选告警时段，闭区间 [start, end]；start == end 表示单点时刻。"""
+
+    start: str
+    end: str
+
+
+class UnverifiableSegment(StrictModel):
+    """读数倒退或超出限速的相邻读数区段：区段内时刻无法判定，单列待核。
+
+    区段两端的实测值仍照常参与告警表值命中判断。
+    """
+
+    start: str
+    end: str
+    start_km: float
+    end_km: float
+    reason: Literal["km_regression", "speed_exceeded"]
+    detail: str
+
+
+class HitWindow(StrictModel):
+    """轮对某张装车单与候选时段的相交片段，附单号。
+
+    ``end_exclusive`` 为真表示片段终点被该单的卸车时刻截断，
+    即片段实际是 [start, end)；否则为闭区间 [start, end]。
+    """
+
+    order_no: str
+    start: str
+    end: str
+    end_exclusive: bool
+
+
+class WheelsetMatch(StrictModel):
+    """一台轮对与全部候选时段的覆盖关系。"""
+
+    wheelset_id: str
+    status: Literal["must_check", "possible"]
+    order_nos: list[str]
+    hit_windows: list[HitWindow]
+    covered_intervals: list[int]
+    uncovered_intervals: list[int]
+    note: str
+
+
+class AlarmTraceResult(StrictModel):
+    locomotive: str
+    ledger_version: int
+    alarm_km: float
+    max_speed_kmh: float
+    window_start: str
+    window_end: str
+    reading_count: int
+    candidate_intervals: list[AlarmInterval]
+    unverifiable_segments: list[UnverifiableSegment]
+    wheelset_matches: list[WheelsetMatch]

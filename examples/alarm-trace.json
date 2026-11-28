@@ -1,0 +1,7 @@
+{
+  "locomotive": "DF4-3003",
+  "alarm_km": 20250.0,
+  "max_speed_kmh": 100.0,
+  "from_read_at": "2026-06-01T00:00:00Z",
+  "to_read_at": "2026-06-03T00:00:00Z"
+}

@@ -7,7 +7,9 @@ SQL 里可直接做区间重叠判断。
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 class TimeError(ValueError):
@@ -45,3 +47,21 @@ def canon(dt: datetime) -> str:
 
 def now_iso() -> str:
     return canon(datetime.now(tz=timezone.utc))
+
+
+def to_us(dt: datetime) -> int:
+    """UTC 时刻 → 自 Unix 纪元起的整数微秒（可为负）。
+
+    推算全用整数微秒，避免浮点累积误差；库内规范字符串与之一一对应。
+    """
+    dt = dt.astimezone(timezone.utc)
+    delta = dt - _EPOCH
+    return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
+def from_us(us: int) -> datetime:
+    return _EPOCH + timedelta(microseconds=us)
+
+
+def canon_us(us: int) -> str:
+    return canon(from_us(us))

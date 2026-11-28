@@ -15,6 +15,8 @@ from sqlite3 import Connection
 
 from . import db, service
 from .models import (
+    AlarmTraceIn,
+    AlarmTraceResult,
     Health,
     OrderBatchIn,
     ReadingIn,
@@ -112,6 +114,24 @@ def put_order_batch(
             status_code=409,
             detail={"message": str(exc), "violations": exc.violations},
         ) from exc
+
+
+@app.post(
+    "/alarms/trace",
+    response_model=AlarmTraceResult,
+    tags=["alarms"],
+    summary="按告警表值反查可能的告警时段与当时可能装着的本车轮对（同一快照）",
+)
+def post_alarm_trace(
+    payload: AlarmTraceIn, conn: Connection = Depends(get_conn)
+) -> AlarmTraceResult:
+    try:
+        with db.read_tx(conn) as c:
+            return service.trace_alarm(c, payload)
+    except TimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except service.TraceWindowError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get(
